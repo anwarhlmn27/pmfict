@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\SiteSetting;
+use App\Support\PublicFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class SiteSettingController extends Controller
 {
@@ -19,7 +19,7 @@ class SiteSettingController extends Controller
             'site_email' => ['nullable', 'email', 'max:150'],
             'site_phone' => ['nullable', 'string', 'max:50'],
             'site_address' => ['nullable', 'string', 'max:255'],
-            'site_maps_url' => ['nullable', 'string', 'max:255'],
+            'site_maps_url' => ['nullable', 'url', 'max:255'],
             'site_visi' => ['nullable', 'string', 'max:2000'],
             'ppepp_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'remove_ppepp_image' => ['nullable', 'boolean'],
@@ -34,58 +34,24 @@ class SiteSettingController extends Controller
         $currentPpeppPath = SiteSetting::getValue('ppepp_image_path');
 
         if ($request->boolean('remove_ppepp_image')) {
-            $this->deleteStoredImageIfExists($currentPpeppPath);
+            PublicFileStorage::deleteIfStored($currentPpeppPath, 'storage/ppepp/');
             SiteSetting::setValue('ppepp_image_path', null);
         } elseif ($request->hasFile('ppepp_image')) {
-            $this->deleteStoredImageIfExists($currentPpeppPath);
+            PublicFileStorage::deleteIfStored($currentPpeppPath, 'storage/ppepp/');
 
-            $storedPath = $request->file('ppepp_image')->store('ppepp', 'public');
-            $this->syncPublicStorageFile($storedPath);
+            $publicRelativePath = PublicFileStorage::storeReadable(
+                $request->file('ppepp_image'),
+                'ppepp',
+                'siklus-ppepp-fict',
+                'png'
+            );
 
-            SiteSetting::setValue('ppepp_image_path', 'storage/'.$storedPath);
+            SiteSetting::setValue('ppepp_image_path', $publicRelativePath);
         }
 
         return redirect()
             ->route('admin.dashboard')
             ->with('status', 'Pengaturan web & gambar Siklus PPEPP berhasil disimpan.')
             ->with('active_tab', 'settings');
-    }
-
-    /**
-     * Menyalin file hasil upload ke public/storage jika symlink tidak aktif di Windows.
-     */
-    private function syncPublicStorageFile(string $relativePath): void
-    {
-        $source = Storage::disk('public')->path($relativePath);
-        $destination = public_path('storage/'.$relativePath);
-
-        if (is_link(public_path('storage')) || ! is_file($source)) {
-            return;
-        }
-
-        $directory = dirname($destination);
-        if (! is_dir($directory)) {
-            @mkdir($directory, 0755, true);
-        }
-
-        @copy($source, $destination);
-    }
-
-    /**
-     * Menghapus gambar PPEPP lama jika tersimpan di storage/ppepp.
-     */
-    private function deleteStoredImageIfExists(?string $imagePath): void
-    {
-        if (! $imagePath || ! str_starts_with($imagePath, 'storage/ppepp/')) {
-            return;
-        }
-
-        $relativePath = substr($imagePath, strlen('storage/'));
-        Storage::disk('public')->delete($relativePath);
-
-        $publicCopy = public_path($imagePath);
-        if (! is_link(public_path('storage')) && is_file($publicCopy)) {
-            @unlink($publicCopy);
-        }
     }
 }

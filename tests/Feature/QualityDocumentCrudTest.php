@@ -36,6 +36,11 @@ class QualityDocumentCrudTest extends TestCase
         $adminResponse->assertOk();
         $adminResponse->assertSee($doc->code);
         $adminResponse->assertSee($doc->title);
+
+        $emptyStandar = $this->get(route('download.standar-mutu'));
+        $emptyStandar->assertOk();
+        $emptyStandar->assertSee('Total: 0 Dokumen');
+        $emptyStandar->assertDontSee('STD-SPMI-01');
     }
 
     public function test_admin_can_create_quality_document_with_uploaded_file(): void
@@ -68,6 +73,10 @@ class QualityDocumentCrudTest extends TestCase
             'sort_order' => 6,
             'is_active' => 1,
         ]);
+
+        $createdDoc = QualityDocument::where('code', 'STD-SPMI-06')->firstOrFail();
+        $this->assertStringStartsWith('storage/documents/std-spmi-06-standar-keamanan-siber', $createdDoc->file_path);
+        $this->assertStringEndsWith('.pdf', $createdDoc->file_path);
     }
 
     public function test_admin_can_update_quality_document(): void

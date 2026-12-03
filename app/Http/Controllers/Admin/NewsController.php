@@ -4,11 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\News;
+use App\Support\HtmlSanitizer;
+use App\Support\PublicFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class NewsController extends Controller
@@ -29,14 +28,14 @@ class NewsController extends Controller
             'is_published' => ['nullable', 'boolean'],
         ]);
 
-        $thumbnailPath = $validated['thumbnail'] ?? 'img/foto/Meet1.jpeg';
+        $thumbnailPath = HtmlSanitizer::sanitizeUrl($validated['thumbnail'] ?? null, 'img/foto/Meet1.jpeg');
 
         if ($request->hasFile('thumbnail_file')) {
-            $thumbnailPath = $this->storeThumbnailImage($request->file('thumbnail_file'));
+            $thumbnailPath = PublicFileStorage::storeReadable($request->file('thumbnail_file'), 'news', $validated['title'], 'jpg');
         }
 
-        $content = $validated['content'];
-        $excerpt = $validated['excerpt'] ?: Str::limit(strip_tags($content), 160);
+        $content = HtmlSanitizer::sanitizeHtml($validated['content']);
+        $excerpt = ! empty($validated['excerpt']) ? strip_tags($validated['excerpt']) : Str::limit(strip_tags($content), 160);
 
         News::create([
             'user_id' => $request->user()?->id,
@@ -72,15 +71,17 @@ class NewsController extends Controller
             'is_published' => ['nullable', 'boolean'],
         ]);
 
-        $thumbnailPath = $validated['thumbnail'] ?: $news->thumbnail;
+        $thumbnailPath = ! empty($validated['thumbnail'])
+            ? HtmlSanitizer::sanitizeUrl($validated['thumbnail'], $news->thumbnail ?: 'img/foto/Meet1.jpeg')
+            : $news->thumbnail;
 
         if ($request->hasFile('thumbnail_file')) {
-            $this->deleteStoredImage($news->thumbnail);
-            $thumbnailPath = $this->storeThumbnailImage($request->file('thumbnail_file'));
+            PublicFileStorage::deleteIfStored($news->thumbnail, 'storage/news/');
+            $thumbnailPath = PublicFileStorage::storeReadable($request->file('thumbnail_file'), 'news', $validated['title'], 'jpg');
         }
 
-        $content = $validated['content'];
-        $excerpt = $validated['excerpt'] ?: Str::limit(strip_tags($content), 160);
+        $content = HtmlSanitizer::sanitizeHtml($validated['content']);
+        $excerpt = ! empty($validated['excerpt']) ? strip_tags($validated['excerpt']) : Str::limit(strip_tags($content), 160);
 
         $slug = $news->title !== $validated['title']
             ? News::uniqueSlug($validated['title'], $news->id)
@@ -108,7 +109,7 @@ class NewsController extends Controller
      */
     public function destroy(News $news): RedirectResponse
     {
-        $this->deleteStoredImage($news->thumbnail);
+        PublicFileStorage::deleteIfStored($news->thumbnail, 'storage/news/');
 
         $news->delete();
 
@@ -116,43 +117,5 @@ class NewsController extends Controller
             ->route('admin.dashboard')
             ->with('status', 'Berita & agenda berhasil dihapus.')
             ->with('active_tab', 'berita');
-    }
-
-    /**
-     * Menyimpan file gambar thumbnail ke storage disk public dan menyalin ke public/storage/news
-     * agar tetap terbaca meskipun symlink storage belum dibuat di Windows.
-     */
-    private function storeThumbnailImage(UploadedFile $file): string
-    {
-        $storedPath = $file->store('news', 'public');
-        $publicRelativePath = 'storage/'.$storedPath;
-
-        $sourceFullPath = Storage::disk('public')->path($storedPath);
-        $targetFullPath = public_path($publicRelativePath);
-
-        if (is_file($sourceFullPath) && ! is_link(public_path('storage'))) {
-            File::ensureDirectoryExists(dirname($targetFullPath));
-            File::copy($sourceFullPath, $targetFullPath);
-        }
-
-        return $publicRelativePath;
-    }
-
-    /**
-     * Menghapus file gambar lama dari storage dan folder public/storage.
-     */
-    private function deleteStoredImage(?string $imagePath): void
-    {
-        if (! $imagePath || ! str_starts_with($imagePath, 'storage/')) {
-            return;
-        }
-
-        $relativeDiskPath = substr($imagePath, strlen('storage/'));
-        Storage::disk('public')->delete($relativeDiskPath);
-
-        $publicFile = public_path($imagePath);
-        if (is_file($publicFile) && ! is_link(public_path('storage'))) {
-            File::delete($publicFile);
-        }
     }
 }

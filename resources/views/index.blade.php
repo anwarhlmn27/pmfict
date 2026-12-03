@@ -37,15 +37,19 @@
                                     </div>
                                 @endif
                                 @if(!empty($slide->primary_btn_text) || !empty($slide->secondary_btn_text))
+                                    @php
+                                        $primaryUrl = \App\Support\HtmlSanitizer::sanitizeUrl($slide->primary_btn_url ?? null, '#');
+                                        $secondaryUrl = \App\Support\HtmlSanitizer::sanitizeUrl($slide->secondary_btn_url ?? null, '#');
+                                    @endphp
                                     <div class="btn__wrapper d-flex flex-wrap justify-content-center" data-animation="fadeInUp" data-delay="0.8s">
                                         @if(!empty($slide->primary_btn_text))
-                                            <a href="{{ $slide->primary_btn_url ?: '#' }}"
-                                               @if(str_starts_with((string) $slide->primary_btn_url, 'http')) target="_blank" rel="noopener noreferrer" @endif
+                                            <a href="{{ $primaryUrl }}"
+                                               @if(str_starts_with($primaryUrl, 'http')) target="_blank" rel="noopener noreferrer" @endif
                                                class="theme-btn">{{ $slide->primary_btn_text }} <i class="icon-arrow-right-1"></i></a>
                                         @endif
                                         @if(!empty($slide->secondary_btn_text))
-                                            <a href="{{ $slide->secondary_btn_url ?: '#' }}"
-                                               @if(str_starts_with((string) $slide->secondary_btn_url, 'http')) target="_blank" rel="noopener noreferrer" @endif
+                                            <a href="{{ $secondaryUrl }}"
+                                               @if(str_starts_with($secondaryUrl, 'http')) target="_blank" rel="noopener noreferrer" @endif
                                                class="theme-btn">{{ $slide->secondary_btn_text }} <i class="icon-arrow-right-1"></i></a>
                                         @endif
                                     </div>

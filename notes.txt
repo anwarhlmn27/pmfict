@@ -1,0 +1,6 @@
+2. Rekomendasi Penamaan yang Mudah Dibaca & Tetap Aman
+
+Menggunakan storeAs() dengan format Slug + Timestamp/Kode Acak Singkat + Ekstensi Tervalidasi:
+
+Dokumen Mutu (berdasarkan code + title): kbj-hrzu-bpmi-001-kebijakan-sistem-penjaminan-mutu-internal-20261203-x7k2.pdf
+Hero Slider / Galeri / Berita / PPEPP (berdasarkan title atau prefix modul): rapat-koordinasi-tim-mutu-fict-20261203-x7k2.jpg

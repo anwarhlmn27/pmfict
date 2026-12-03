@@ -110,11 +110,11 @@
                                         <td class="text-center text-muted">{{ $doc->file_size ?? '-' }}</td>
                                         <td class="text-center">
                                             @if($doc->fileUrl() !== '#')
-                                                <a href="{{ $doc->fileUrl() }}" target="_blank" download class="btn btn-sm btn-success px-3">
+                                                <a href="{{ $doc->fileUrl() }}" target="_blank" rel="noopener noreferrer" download class="btn btn-sm btn-success px-3">
                                                     <i class="fas fa-download mr-1"></i> Unduh
                                                 </a>
                                             @else
-                                                <button class="btn btn-sm btn-success px-3" onclick="alert('Mengunduh {{ addslashes($doc->title) }}')">
+                                                <button type="button" class="btn btn-sm btn-success px-3" data-title="{{ $doc->title }}" onclick="alert('Mengunduh ' + this.dataset.title)">
                                                     <i class="fas fa-download mr-1"></i> Unduh
                                                 </button>
                                             @endif

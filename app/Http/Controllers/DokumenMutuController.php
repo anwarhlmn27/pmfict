@@ -50,25 +50,18 @@ class DokumenMutuController extends Controller
     }
 
     /**
-     * Mengambil daftar dokumen aktif per kategori dengan fallback data default.
+     * Mengambil daftar dokumen aktif per kategori langsung dari database.
      *
      * @return Collection<int, QualityDocument>
      */
     private function getDocumentsByCategory(string $category): Collection
     {
-        $documents = Schema::hasTable('quality_documents')
+        return Schema::hasTable('quality_documents')
             ? QualityDocument::where('category', $category)
                 ->where('is_active', true)
                 ->orderBy('sort_order')
                 ->orderBy('id')
                 ->get()
             : collect();
-
-        if ($documents->isEmpty()) {
-            $documents = collect(QualityDocument::defaultDocuments($category))
-                ->map(fn (array $doc): QualityDocument => new QualityDocument($doc));
-        }
-
-        return $documents;
     }
 }

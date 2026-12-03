@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\QualityDocument;
+use App\Support\HtmlSanitizer;
+use App\Support\PublicFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class QualityDocumentController extends Controller
@@ -29,15 +30,18 @@ class QualityDocumentController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $filePath = $validated['file_path'] ?? '#';
+        $filePath = HtmlSanitizer::sanitizeUrl($validated['file_path'] ?? null, '#');
         $fileType = $validated['file_type'] ?: 'PDF';
         $fileSize = $validated['file_size'] ?? null;
 
         if ($request->hasFile('document_file')) {
             $uploadedFile = $request->file('document_file');
-            $storedPath = $uploadedFile->store('documents', 'public');
-            $this->syncPublicStorageFile($storedPath);
-            $filePath = 'storage/'.$storedPath;
+            $filePath = PublicFileStorage::storeReadable(
+                $uploadedFile,
+                'documents',
+                $validated['code'].'-'.$validated['title'],
+                'pdf'
+            );
 
             if (empty($fileSize)) {
                 $fileSize = $this->formatBytes((int) $uploadedFile->getSize());
@@ -88,17 +92,22 @@ class QualityDocumentController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $filePath = $validated['file_path'] ?? $qualityDocument->file_path;
+        $filePath = ! empty($validated['file_path'])
+            ? HtmlSanitizer::sanitizeUrl($validated['file_path'], $qualityDocument->file_path ?: '#')
+            : $qualityDocument->file_path;
         $fileType = $validated['file_type'] ?: $qualityDocument->file_type;
         $fileSize = $validated['file_size'] ?? $qualityDocument->file_size;
 
         if ($request->hasFile('document_file')) {
-            $this->deleteStoredFileIfExists($qualityDocument->file_path);
+            PublicFileStorage::deleteIfStored($qualityDocument->file_path, 'storage/documents/');
 
             $uploadedFile = $request->file('document_file');
-            $storedPath = $uploadedFile->store('documents', 'public');
-            $this->syncPublicStorageFile($storedPath);
-            $filePath = 'storage/'.$storedPath;
+            $filePath = PublicFileStorage::storeReadable(
+                $uploadedFile,
+                'documents',
+                $validated['code'].'-'.$validated['title'],
+                'pdf'
+            );
             $fileSize = $this->formatBytes((int) $uploadedFile->getSize());
         }
 
@@ -125,7 +134,7 @@ class QualityDocumentController extends Controller
      */
     public function destroy(QualityDocument $qualityDocument): RedirectResponse
     {
-        $this->deleteStoredFileIfExists($qualityDocument->file_path);
+        PublicFileStorage::deleteIfStored($qualityDocument->file_path, 'storage/documents/');
 
         $qualityDocument->delete();
 
@@ -145,43 +154,5 @@ class QualityDocumentController extends Controller
         }
 
         return max(1, (int) round($bytes / 1024)).' KB';
-    }
-
-    /**
-     * Menyalin file hasil upload ke public/storage jika symlink tidak aktif di Windows.
-     */
-    private function syncPublicStorageFile(string $relativePath): void
-    {
-        $source = Storage::disk('public')->path($relativePath);
-        $destination = public_path('storage/'.$relativePath);
-
-        if (is_link(public_path('storage')) || ! is_file($source)) {
-            return;
-        }
-
-        $directory = dirname($destination);
-        if (! is_dir($directory)) {
-            @mkdir($directory, 0755, true);
-        }
-
-        @copy($source, $destination);
-    }
-
-    /**
-     * Menghapus berkas dokumen lama jika tersimpan pada storage/documents.
-     */
-    private function deleteStoredFileIfExists(?string $filePath): void
-    {
-        if (! $filePath || ! str_starts_with($filePath, 'storage/documents/')) {
-            return;
-        }
-
-        $relativePath = substr($filePath, strlen('storage/'));
-        Storage::disk('public')->delete($relativePath);
-
-        $publicCopy = public_path($filePath);
-        if (! is_link(public_path('storage')) && is_file($publicCopy)) {
-            @unlink($publicCopy);
-        }
     }
 }

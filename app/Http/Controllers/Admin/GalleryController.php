@@ -4,11 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Gallery;
+use App\Support\HtmlSanitizer;
+use App\Support\PublicFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 
 class GalleryController extends Controller
 {
@@ -27,10 +26,10 @@ class GalleryController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $imagePath = $validated['image_path'] ?? 'img/foto/Meet1.jpeg';
+        $imagePath = HtmlSanitizer::sanitizeUrl($validated['image_path'] ?? null, 'img/foto/Meet1.jpeg');
 
         if ($request->hasFile('image_file')) {
-            $imagePath = $this->storeGalleryImage($request->file('image_file'));
+            $imagePath = PublicFileStorage::storeReadable($request->file('image_file'), 'galleries', $validated['title'], 'jpg');
         }
 
         Gallery::create([
@@ -63,11 +62,13 @@ class GalleryController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $imagePath = $validated['image_path'] ?: $gallery->image_path;
+        $imagePath = ! empty($validated['image_path'])
+            ? HtmlSanitizer::sanitizeUrl($validated['image_path'], $gallery->image_path ?: 'img/foto/Meet1.jpeg')
+            : $gallery->image_path;
 
         if ($request->hasFile('image_file')) {
-            $this->deleteStoredImage($gallery->image_path);
-            $imagePath = $this->storeGalleryImage($request->file('image_file'));
+            PublicFileStorage::deleteIfStored($gallery->image_path, 'storage/galleries/');
+            $imagePath = PublicFileStorage::storeReadable($request->file('image_file'), 'galleries', $validated['title'], 'jpg');
         }
 
         $gallery->update([
@@ -90,7 +91,7 @@ class GalleryController extends Controller
      */
     public function destroy(Gallery $gallery): RedirectResponse
     {
-        $this->deleteStoredImage($gallery->image_path);
+        PublicFileStorage::deleteIfStored($gallery->image_path, 'storage/galleries/');
 
         $gallery->delete();
 
@@ -98,43 +99,5 @@ class GalleryController extends Controller
             ->route('admin.dashboard')
             ->with('status', 'Foto galeri kegiatan berhasil dihapus.')
             ->with('active_tab', 'galeri');
-    }
-
-    /**
-     * Menyimpan file gambar ke storage disk public dan menyalin ke public/storage/galleries
-     * agar tetap terbaca meskipun symlink storage belum dibuat di Windows.
-     */
-    private function storeGalleryImage(UploadedFile $file): string
-    {
-        $storedPath = $file->store('galleries', 'public');
-        $publicRelativePath = 'storage/'.$storedPath;
-
-        $sourceFullPath = Storage::disk('public')->path($storedPath);
-        $targetFullPath = public_path($publicRelativePath);
-
-        if (is_file($sourceFullPath) && ! is_link(public_path('storage'))) {
-            File::ensureDirectoryExists(dirname($targetFullPath));
-            File::copy($sourceFullPath, $targetFullPath);
-        }
-
-        return $publicRelativePath;
-    }
-
-    /**
-     * Menghapus file gambar lama dari storage dan folder public/storage.
-     */
-    private function deleteStoredImage(?string $imagePath): void
-    {
-        if (! $imagePath || ! str_starts_with($imagePath, 'storage/')) {
-            return;
-        }
-
-        $relativeDiskPath = substr($imagePath, strlen('storage/'));
-        Storage::disk('public')->delete($relativeDiskPath);
-
-        $publicFile = public_path($imagePath);
-        if (is_file($publicFile) && ! is_link(public_path('storage'))) {
-            File::delete($publicFile);
-        }
     }
 }

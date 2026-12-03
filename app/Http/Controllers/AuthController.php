@@ -6,6 +6,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -14,7 +16,7 @@ class AuthController extends Controller
      */
     public function showLoginForm(): View|RedirectResponse
     {
-        if (Auth::check()) {
+        if (Auth::check() && (Auth::user()?->role ?? '') === 'admin') {
             return redirect()->route('admin.dashboard');
         }
 
@@ -31,12 +33,24 @@ class AuthController extends Controller
         }
 
         $validated = $request->validate([
-            'username' => ['required', 'string'],
-            'password' => ['required', 'string'],
+            'username' => ['required', 'string', 'max:150'],
+            'password' => ['required', 'string', 'max:255'],
         ], [
             'username.required' => 'Username wajib diisi.',
             'password.required' => 'Password wajib diisi.',
         ]);
+
+        $throttleKey = Str::transliterate(Str::lower($validated['username']).'|'.$request->ip());
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return back()
+                ->withInput($request->only('username', 'remember'))
+                ->withErrors([
+                    'username' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik.",
+                ]);
+        }
 
         $remember = $request->boolean('remember');
         $loginValue = $validated['username'];
@@ -46,10 +60,27 @@ class AuthController extends Controller
             || Auth::attempt(['email' => $loginValue, 'password' => $password], $remember);
 
         if ($authenticated) {
+            if ((Auth::user()?->role ?? '') !== 'admin') {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                RateLimiter::hit($throttleKey, 60);
+
+                return back()
+                    ->withInput($request->only('username', 'remember'))
+                    ->withErrors([
+                        'username' => 'Akun Anda tidak memiliki hak akses Administrator.',
+                    ]);
+            }
+
+            RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
             return redirect()->intended(route('admin.dashboard'));
         }
+
+        RateLimiter::hit($throttleKey, 60);
 
         return back()
             ->withInput($request->only('username', 'remember'))

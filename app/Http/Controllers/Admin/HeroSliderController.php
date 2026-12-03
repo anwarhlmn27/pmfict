@@ -4,11 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HeroSlider;
+use App\Support\HtmlSanitizer;
+use App\Support\PublicFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 
 class HeroSliderController extends Controller
 {
@@ -31,10 +30,10 @@ class HeroSliderController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $imagePath = $validated['image_path'] ?? 'img/foto/Meet1.jpeg';
+        $imagePath = HtmlSanitizer::sanitizeUrl($validated['image_path'] ?? null, 'img/foto/Meet1.jpeg');
 
         if ($request->hasFile('image_file')) {
-            $imagePath = $this->storeSliderImage($request->file('image_file'));
+            $imagePath = PublicFileStorage::storeReadable($request->file('image_file'), 'sliders', $validated['title'], 'jpg');
         }
 
         HeroSlider::create([
@@ -43,9 +42,9 @@ class HeroSliderController extends Controller
             'description' => $validated['description'] ?? null,
             'image_path' => $imagePath,
             'primary_btn_text' => $validated['primary_btn_text'] ?? null,
-            'primary_btn_url' => $validated['primary_btn_url'] ?? null,
+            'primary_btn_url' => isset($validated['primary_btn_url']) ? HtmlSanitizer::sanitizeUrl($validated['primary_btn_url'], '#') : null,
             'secondary_btn_text' => $validated['secondary_btn_text'] ?? null,
-            'secondary_btn_url' => $validated['secondary_btn_url'] ?? null,
+            'secondary_btn_url' => isset($validated['secondary_btn_url']) ? HtmlSanitizer::sanitizeUrl($validated['secondary_btn_url'], '#') : null,
             'sort_order' => (int) ($validated['sort_order'] ?? (HeroSlider::max('sort_order') + 1)),
             'is_active' => $request->boolean('is_active', true),
         ]);
@@ -75,11 +74,13 @@ class HeroSliderController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $imagePath = $validated['image_path'] ?: $heroSlider->image_path;
+        $imagePath = ! empty($validated['image_path'])
+            ? HtmlSanitizer::sanitizeUrl($validated['image_path'], $heroSlider->image_path ?: 'img/foto/Meet1.jpeg')
+            : $heroSlider->image_path;
 
         if ($request->hasFile('image_file')) {
-            $this->deleteStoredImage($heroSlider->image_path);
-            $imagePath = $this->storeSliderImage($request->file('image_file'));
+            PublicFileStorage::deleteIfStored($heroSlider->image_path, 'storage/sliders/');
+            $imagePath = PublicFileStorage::storeReadable($request->file('image_file'), 'sliders', $validated['title'], 'jpg');
         }
 
         $heroSlider->update([
@@ -88,9 +89,9 @@ class HeroSliderController extends Controller
             'description' => $validated['description'] ?? null,
             'image_path' => $imagePath,
             'primary_btn_text' => $validated['primary_btn_text'] ?? null,
-            'primary_btn_url' => $validated['primary_btn_url'] ?? null,
+            'primary_btn_url' => isset($validated['primary_btn_url']) ? HtmlSanitizer::sanitizeUrl($validated['primary_btn_url'], '#') : null,
             'secondary_btn_text' => $validated['secondary_btn_text'] ?? null,
-            'secondary_btn_url' => $validated['secondary_btn_url'] ?? null,
+            'secondary_btn_url' => isset($validated['secondary_btn_url']) ? HtmlSanitizer::sanitizeUrl($validated['secondary_btn_url'], '#') : null,
             'sort_order' => (int) ($validated['sort_order'] ?? $heroSlider->sort_order),
             'is_active' => $request->boolean('is_active'),
         ]);
@@ -106,7 +107,7 @@ class HeroSliderController extends Controller
      */
     public function destroy(HeroSlider $heroSlider): RedirectResponse
     {
-        $this->deleteStoredImage($heroSlider->image_path);
+        PublicFileStorage::deleteIfStored($heroSlider->image_path, 'storage/sliders/');
 
         $heroSlider->delete();
 
@@ -114,43 +115,5 @@ class HeroSliderController extends Controller
             ->route('admin.dashboard')
             ->with('status', 'Slide Hero berhasil dihapus.')
             ->with('active_tab', 'slider');
-    }
-
-    /**
-     * Menyimpan file gambar ke storage disk public dan menyalin ke public/storage/sliders
-     * agar tetap terbaca meskipun symlink storage belum dibuat di Windows.
-     */
-    private function storeSliderImage(UploadedFile $file): string
-    {
-        $storedPath = $file->store('sliders', 'public');
-        $publicRelativePath = 'storage/'.$storedPath;
-
-        $sourceFullPath = Storage::disk('public')->path($storedPath);
-        $targetFullPath = public_path($publicRelativePath);
-
-        if (is_file($sourceFullPath) && ! is_link(public_path('storage'))) {
-            File::ensureDirectoryExists(dirname($targetFullPath));
-            File::copy($sourceFullPath, $targetFullPath);
-        }
-
-        return $publicRelativePath;
-    }
-
-    /**
-     * Menghapus file gambar lama dari storage dan folder public/storage.
-     */
-    private function deleteStoredImage(?string $imagePath): void
-    {
-        if (! $imagePath || ! str_starts_with($imagePath, 'storage/')) {
-            return;
-        }
-
-        $relativeDiskPath = substr($imagePath, strlen('storage/'));
-        Storage::disk('public')->delete($relativeDiskPath);
-
-        $publicFile = public_path($imagePath);
-        if (is_file($publicFile) && ! is_link(public_path('storage'))) {
-            File::delete($publicFile);
-        }
     }
 }

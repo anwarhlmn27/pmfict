@@ -78,10 +78,10 @@
                             </div>
                         @endif
 
-                        <!-- Isi Lengkap Berita (Mendukung HTML CKEditor maupun Teks Biasa) -->
+                        <!-- Isi Lengkap Berita (Mendukung HTML CKEditor yang Telah Disanitasi) -->
                         <div class="news-article-body text-dark" style="line-height: 1.8; font-size: 15px;">
                             @if($article->content !== strip_tags((string) $article->content))
-                                {!! $article->content !!}
+                                {!! \App\Support\HtmlSanitizer::sanitizeHtml((string) $article->content) !!}
                             @else
                                 {!! nl2br(e($article->content)) !!}
                             @endif

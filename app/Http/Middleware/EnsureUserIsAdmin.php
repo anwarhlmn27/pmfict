@@ -21,7 +21,7 @@ class EnsureUserIsAdmin
             return redirect()->route('login');
         }
 
-        if (isset($user->role) && $user->role !== 'admin') {
+        if (($user->role ?? '') !== 'admin') {
             abort(403, 'Akses ditolak. Halaman ini khusus untuk Administrator.');
         }
 
